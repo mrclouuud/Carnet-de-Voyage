@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carnet de voyage — globe</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#000;--fg:#f2f2f2;--muted:#9a9aa6;--accent:#ff5a4f}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;font-family:"Futura PT",Futura,Jost,"Century Gothic",sans-serif}
+#g{position:fixed;inset:0;touch-action:none}
+#card{position:fixed;left:50%;top:calc(50% + 18px);transform:translate(-50%,-8px);display:flex;align-items:center;padding:7px 16px;border:1px solid #f2f2f2;border-radius:999px;background:#f2f2f2;color:#0a0a10;text-decoration:none;white-space:nowrap;opacity:0;pointer-events:none;transition:.25s}
+#card.on{opacity:1;pointer-events:auto;transform:translate(-50%,0);animation:pulse 2s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(242,242,242,.5)}70%{box-shadow:0 0 0 12px rgba(242,242,242,0)}100%{box-shadow:0 0 0 0 rgba(242,242,242,0)}}
+#card b{font-size:14px;font-weight:600;letter-spacing:.02em}
+#card span{font-size:16px;color:var(--muted)}
+#hint{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));width:100%;text-align:center;font-size:12px;color:var(--muted);pointer-events:none}
+#tg{position:fixed;left:calc(10px + env(safe-area-inset-left,0px));top:calc(10px + env(safe-area-inset-top,0px));width:36px;height:36px;border-radius:10px;background:rgba(17,17,24,.85);border:1px solid #3a3a44;color:#f2f2f2;font-size:16px;cursor:pointer;z-index:6}
+#list.off{display:none}
+#list{position:fixed;left:calc(10px + env(safe-area-inset-left,0px));top:calc(54px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:6px;z-index:5;max-height:80%;overflow:auto}
+.grp{background:rgba(17,17,24,.85);border:1px solid #3a3a44;border-radius:10px;overflow:hidden;min-width:124px}
+#list button{background:none;border:0;color:#f2f2f2;font:500 13px "Futura PT",Futura,Jost,"Century Gothic",sans-serif;padding:8px 12px;text-align:left;width:100%;cursor:pointer}
+.ct{display:flex;justify-content:space-between;gap:10px}
+.ct i{font-style:normal;color:#9a9aa6;transition:.2s}
+.grp.open .ct i{transform:rotate(180deg)}
+.cities{display:none;border-top:1px solid #2a2a33}
+.grp.open .cities{display:block}
+#list .cities button{color:#cfcfd8;padding:7px 12px 7px 20px}
+#list .cities button.on{color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<div id="g"></div>
+<button id="tg" aria-label="Menu">☰</button>
+<nav id="list"></nav>
+
+<a id="card" target="_blank" rel="noopener"><b id="n"></b></a>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.3/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/1.6.9/topojson.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/datamaps/0.5.9/datamaps.world.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/globe.gl@2.32.0/dist/globe.gl.min.js"></script>
+<script>
+const B='https://mrclouuud.fr/carnetdevoyage-';
+const cities=[['Toulon',43.1242,5.9280,'toulon'],['Marseille',43.2965,5.3698,'marseille'],['Nice',43.7102,7.2620,'nice'],['Paris',48.8566,2.3522,'paris'],['Seoul',37.5665,126.9780,'seoul'],['Busan',35.1796,129.0756,'busan'],['Daegu',35.8714,128.6014,'daegu'],['Gangneung',37.7519,128.8761,'gangneung'],['Jeonju',35.8242,127.1480,'jeonju']].map(c=>({city:c[0],lat:c[1],lng:c[2],url:B+c[3],cc:c[2]>100?'KR':'FR'}));
+const land=[
+[[-168,66],[-156,71],[-128,70],[-95,72],[-82,69],[-80,63],[-94,59],[-93,52],[-82,52],[-78,62],[-64,60],[-56,52],[-60,47],[-66,45],[-70,41],[-76,36],[-81,31],[-80,26],[-85,30],[-94,29],[-97,26],[-97,21],[-90,21],[-88,16],[-83,10],[-77,8],[-85,10],[-92,14],[-105,20],[-109,25],[-113,31],[-118,34],[-124,41],[-124,47],[-132,55],[-146,61],[-158,57],[-164,55],[-162,60],[-168,66]],
+[[-73,78],[-60,82],[-30,83],[-20,80],[-20,70],[-30,68],[-43,60],[-50,64],[-55,70],[-68,76]],
+[[-77,8],[-62,10],[-52,5],[-44,-2],[-35,-6],[-39,-14],[-41,-22],[-48,-26],[-53,-34],[-62,-40],[-65,-45],[-68,-52],[-74,-50],[-73,-40],[-71,-30],[-70,-18],[-76,-14],[-81,-6],[-80,-1],[-78,3]],
+[[-9,37],[-9,43],[-2,43.5],[-1,46],[-4,48],[2,51],[8,54],[9,57],[12,54],[20,55],[22,58],[28,60],[22,60],[22,65],[17,62],[18,59],[12,56],[8,58],[5,62],[14,68],[30,70],[44,68],[70,73],[100,77],[130,72],[170,70],[180,69],[178,64],[163,56],[156,51],[155,57],[142,59],[135,55],[141,52],[140,47],[132,43],[129,41],[128,35],[126,35],[126,38],[122,40],[121,37],[122,30],[116,23],[108,17],[109,12],[105,9],[100,13],[100,8],[103,1],[98,8],[98,16],[91,22],[87,21],[80,15],[78,8],[73,16],[67,24],[57,25],[50,30],[51,25],[56,24],[59,22],[52,17],[43,13],[39,21],[35,28],[34,31],[36,36],[27,37],[26,40],[23,40],[23,37],[19,41],[13,45],[16,41],[16,38],[12,42],[9,44],[3,43],[0,39],[-5,36]],
+[[-17,21],[-10,30],[-6,36],[10,37],[11,33],[20,31],[32,31],[35,28],[39,21],[43,12],[51,12],[48,5],[40,-3],[40,-15],[35,-24],[32,-29],[27,-34],[19,-35],[15,-27],[12,-17],[13,-8],[9,-1],[9,4],[-4,5],[-13,8],[-17,14]],
+[[114,-22],[122,-18],[130,-12],[137,-16],[142,-11],[146,-19],[153,-26],[150,-37],[141,-38],[135,-34],[129,-32],[115,-34]],
+[[-5,50],[1,51],[2,53],[-2,56],[-2,58],[-5,58.5],[-6,56],[-3,54],[-5,52]],
+[[130,31],[135,34],[140,35],[142,40],[141,45],[145,43],[140,41],[137,37],[132,35]],
+[[95,5],[98,4],[104,-2],[106,-6],[101,-3]],
+[[109,2],[117,7],[119,1],[116,-4],[110,-3]],
+[[105,-6],[114,-7],[114,-8.5],[106,-7]],
+[[44,-25],[47,-25],[50,-15],[49,-12],[44,-17]],
+[[173,-35],[178,-38],[175,-41],[173,-39]],
+[[172,-41],[174,-42],[170,-46],[167,-46]],
+[[-10,52],[-6,52],[-6,55],[-10,54]],
+[[-24,64],[-14,64],[-14,66],[-22,66]],
+[[-85,22],[-74,20],[-78,22]],
+[[-80,63],[-62,66],[-70,71],[-85,70]]
+];
+let feats;
+try{const t=Datamap.prototype.worldTopo,o=t.objects.world||t.objects[Object.keys(t.objects)[0]];feats=topojson.feature(t,o).features.filter(f=>f.id!=='ATA')}
+catch(e){feats=land.map(c=>({type:'Feature',geometry:{type:'Polygon',coordinates:[c.concat([c[0]])]}}))}
+function makeTex(){
+const W=4096,H=2048,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+x.fillStyle='#0a0a10';x.fillRect(0,0,W,H);
+x.fillStyle='#3a3a46';x.strokeStyle='#707080';x.lineWidth=1.4;x.lineJoin='round';
+const rings=[];
+feats.forEach(f=>{const g=f.geometry;if(!g)return;(g.type==='Polygon'?[g.coordinates]:g.coordinates).forEach(p=>rings.push(p))});
+function path(r,shift,dx){r.forEach((pt,i)=>{let lon=pt[0];if(shift&&lon<0)lon+=360;const X=(lon+180)/360*W+dx,Y=(90-pt[1])/180*H;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.closePath()}
+rings.forEach(p=>{const jump=p[0].some((pt,i)=>i&&Math.abs(pt[0]-p[0][i-1])>180);[0,-W].forEach(dx=>{if(!jump&&dx)return;x.beginPath();p.forEach(r=>path(r,jump,dx));x.fill('evenodd');x.stroke()})});
+return c.toDataURL('image/png')}
+const card=document.getElementById('card'),nm=document.getElementById('n');
+let sel=null;
+const globe=Globe()(document.getElementById('g'))
+.backgroundColor('#000000')
+.showAtmosphere(true).atmosphereColor('#8a8a99').atmosphereAltitude(0.12)
+.hexPolygonsData(feats).hexPolygonResolution(4).hexPolygonMargin(0.35).hexPolygonColor(()=>'#4a4a56')
+.showGlobe(true)
+.pointsData(cities).pointLat('lat').pointLng('lng').pointAltitude(0.002).pointResolution(24).pointsTransitionDuration(0)
+.pointRadius(d=>d===sel?0.65:0.45).pointColor(()=>'#ffffff')
+.onPointClick(pick).onGlobeClick(()=>{sel=null;card.classList.remove('on');recolor()});
+const m=globe.globeMaterial();m.color.set('#0c0c12');if(m.emissive)m.emissive.set('#0a0a10');m.shininess=0;
+globe.pointOfView({lat:35,lng:65,altitude:2.8});
+function recolor(){globe.pointRadius(d=>d===sel?0.65:0.45)}
+function pick(d){ctl.autoRotate=false;if(d.grp)d.grp.classList.add('open');document.querySelectorAll('#list .cities button').forEach(b=>b.classList.toggle('on',b.textContent===d.city));sel=d;nm.textContent=d.city;card.href=d.url;card.classList.add('on');recolor();globe.pointOfView({lat:d.lat,lng:d.lng,altitude:1.1},800)}
+function fit(){globe.width(innerWidth).height(innerHeight)}
+const lang=navigator.language||'en';let dn;try{dn=new Intl.DisplayNames([lang],{type:'region'})}catch(e){}
+const list=document.getElementById('list');
+['FR','KR'].forEach(cc=>{const g=document.createElement('div');g.className='grp';
+const h=document.createElement('button');h.className='ct';const s=document.createElement('span');s.textContent=dn?dn.of(cc):cc;const i=document.createElement('i');i.textContent='▾';h.append(s,i);
+const ul=document.createElement('div');ul.className='cities';
+cities.filter(c=>c.cc===cc).forEach(c=>{c.grp=g;const b=document.createElement('button');b.textContent=c.city;b.onclick=()=>{pick(c);if(innerWidth<600)list.classList.add('off')};ul.appendChild(b)});
+h.onclick=()=>g.classList.toggle('open');g.append(h,ul);list.appendChild(g)});
+const ctl=globe.controls();ctl.autoRotate=true;ctl.autoRotateSpeed=0.5;
+['pointerdown','wheel','touchstart'].forEach(e=>document.getElementById('g').addEventListener(e,()=>{ctl.autoRotate=false},{once:true,passive:true}));
+ctl.addEventListener('start',()=>{sel=null;card.classList.remove('on');recolor();document.querySelectorAll('#list .cities button.on').forEach(b=>b.classList.remove('on'))});
+const tg=document.getElementById('tg');if(innerWidth<600)list.classList.add('off');tg.onclick=()=>list.classList.toggle('off');
+fit();addEventListener('resize',fit);
+</script>
+</body>
+</html>
